@@ -3,7 +3,7 @@
 	<head>
 		<meta charset="utf-8">
 		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
-		<title>پرواز سیمرغ | Simurgh Flight</title>
+		<title>Simurgh Flight</title>
 		<style>
 html, body, #canvas {
 	margin: 0;
@@ -90,8 +90,8 @@ body {
 	z-index: 1;
 }
 		</style>
-		<link id="-gd-engine-icon" rel="icon" type="image/png" href="icon.svg" />
-<link rel="apple-touch-icon" href="icon.svg"/>
+		<link id="-gd-engine-icon" rel="icon" type="image/svg+xml" href="icon.svg" />
+
 <link rel="manifest" href="index.manifest.json">
 
 	</head>
@@ -110,30 +110,7 @@ body {
 			<div id="status-notice"></div>
 		</div>
 
-		
-<script>
-(function(){
- const CHUNKS={"index.wasm": 13, "index.pck": 9};
- const origFetch=window.fetch.bind(window);
- async function loadB64(name){
-   let txt='';
-   for(let i=0;i<CHUNKS[name];i++){ const r=await origFetch(name+'.'+i+'.b64.txt'); txt+=await r.text(); }
-   const bin=atob(txt); const bytes=new Uint8Array(bin.length);
-   for(let i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
-   return bytes.buffer;
- }
- window.fetch=function(url,opts){
-   const u=typeof url==='string'?url:(url&&url.url)||'';
-   for(const name of Object.keys(CHUNKS)){
-     if(u.endsWith(name)){
-       return loadB64(name).then(buf=>new Response(buf,{status:200,headers:{'Content-Type':name.endsWith('.wasm')?'application/wasm':'application/octet-stream','Content-Length':String(buf.byteLength)}}));
-     }
-   }
-   return origFetch(url,opts);
- };
-})();
-</script>
-<script src="index.js"></script>
+		<script src="index.js"></script>
 		<script>
 const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":22656892,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
 const GODOT_THREADS_ENABLED = false;
@@ -223,7 +200,27 @@ const engine = new Engine(GODOT_CONFIG);
 		}
 	} else {
 		setStatusMode('progress');
-		engine.startGame({
+		(async () => {
+			// Wait for service worker control so chunk reassembly intercepts wasm/pck.
+			if ('serviceWorker' in navigator) {
+				try {
+					await engine.installServiceWorker();
+					await navigator.serviceWorker.ready;
+					if (!navigator.serviceWorker.controller) {
+						await new Promise((resolve) => {
+							const t = setTimeout(resolve, 3000);
+							navigator.serviceWorker.addEventListener('controllerchange', () => { clearTimeout(t); resolve(); }, { once: true });
+							if (navigator.serviceWorker.controller) { clearTimeout(t); resolve(); }
+						});
+					}
+					if (!navigator.serviceWorker.controller && !sessionStorage.getItem('sw-reloaded')) {
+						sessionStorage.setItem('sw-reloaded', '1');
+						window.location.reload();
+						return;
+					}
+				} catch (err) { console.error('SW setup failed', err); }
+			}
+			engine.startGame({
 			'onProgress': function (current, total) {
 				if (current > 0 && total > 0) {
 					statusProgress.value = current;
@@ -233,9 +230,10 @@ const engine = new Engine(GODOT_CONFIG);
 					statusProgress.removeAttribute('max');
 				}
 			},
-		}).then(() => {
-			setStatusMode('hidden');
-		}, displayFailureNotice);
+			}).then(() => {
+				setStatusMode('hidden');
+			}, displayFailureNotice);
+		})();
 	}
 }());
 		</script>

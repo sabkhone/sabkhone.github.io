@@ -4,7 +4,7 @@
 // Incrementing CACHE_VERSION will kick off the install event and force
 // previously cached resources to be updated from the network.
 /** @type {string} */
-const CACHE_VERSION = '1798806617|4911135';
+const CACHE_VERSION = 'simurgh-chunks-v2';
 /** @type {string} */
 const CACHE_PREFIX = 'Simurgh Flight-sw-cache-';
 const CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
@@ -14,11 +14,45 @@ const OFFLINE_URL = 'index.offline.html';
 const ENSURE_CROSSORIGIN_ISOLATION_HEADERS = true;
 // Files that will be cached on load.
 /** @type {string[]} */
-const CACHED_FILES = ["index.html", "index.js", "index.offline.html", "icon.svg", "index.audio.worklet.js", "index.audio.position.worklet.js"];
+const CACHED_FILES = ["index.html","index.js","index.offline.html","index.audio.worklet.js","index.audio.position.worklet.js"];
 // Files that we might not want the user to preload, and will only be cached on first load.
 /** @type {string[]} */
-const CACHEABLE_FILES = ["index.wasm.0.b64.txt", "index.wasm.1.b64.txt", "index.wasm.2.b64.txt", "index.wasm.3.b64.txt", "index.wasm.4.b64.txt", "index.wasm.5.b64.txt", "index.wasm.6.b64.txt", "index.wasm.7.b64.txt", "index.wasm.8.b64.txt", "index.wasm.9.b64.txt", "index.wasm.10.b64.txt", "index.wasm.11.b64.txt", "index.wasm.12.b64.txt", "index.pck.0.b64.txt", "index.pck.1.b64.txt", "index.pck.2.b64.txt", "index.pck.3.b64.txt", "index.pck.4.b64.txt", "index.pck.5.b64.txt", "index.pck.6.b64.txt", "index.pck.7.b64.txt", "index.pck.8.b64.txt"];
+const CACHEABLE_FILES = ["index.wasm","index.pck"];
 const FULL_CACHE = CACHED_FILES.concat(CACHEABLE_FILES);
+
+
+// --- Simurgh chunk reassembly (GitHub Pages text-only publish) ---
+const CHUNKED_FILES = {
+	'index.wasm': { chunks: 13, type: 'application/wasm' },
+	'index.pck': { chunks: 9, type: 'application/octet-stream' },
+};
+async function fetchChunkText(cache, name) {
+	const cached = await cache.match(name);
+	if (cached) return cached.text();
+	const resp = await fetch(name);
+	if (!resp.ok) throw new Error('Chunk fetch failed: ' + name + ' ' + resp.status);
+	cache.put(name, resp.clone());
+	return resp.text();
+}
+async function reassemble(cache, file) {
+	const info = CHUNKED_FILES[file];
+	const parts = await Promise.all(
+		Array.from({ length: info.chunks }, (_, i) => fetchChunkText(cache, file + '.' + i + '.b64.txt'))
+	);
+	const b64 = parts.join('').replace(/\s+/g, '');
+	const bin = atob(b64);
+	const bytes = new Uint8Array(bin.length);
+	for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+	return new Response(bytes.buffer, {
+		status: 200,
+		headers: {
+			'Content-Type': info.type,
+			'Content-Length': String(bytes.length),
+			'Cross-Origin-Embedder-Policy': 'require-corp',
+			'Cross-Origin-Opener-Policy': 'same-origin',
+		},
+	});
+}
 
 self.addEventListener('install', (event) => {
 	event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(CACHED_FILES)));
@@ -32,7 +66,7 @@ self.addEventListener('activate', (event) => {
 		}
 	).then(function () {
 		// Enable navigation preload if available.
-		return ('navigationPreload' in self.registration) ? self.registration.navigationPreload.enable() : Promise.resolve();
+		return self.clients.claim().then(() => (('navigationPreload' in self.registration) ? self.registration.navigationPreload.enable() : Promise.resolve()));
 	}));
 });
 
@@ -100,6 +134,18 @@ self.addEventListener(
 		const base = referrer.slice(0, referrer.lastIndexOf('/') + 1);
 		const local = url.startsWith(base) ? url.replace(base, '') : '';
 		const isCacheable = FULL_CACHE.some((v) => v === local) || (base === referrer && base.endsWith(CACHED_FILES[0]));
+		const chunkedName = Object.keys(CHUNKED_FILES).find((v) => url.endsWith('/' + v) || local === v);
+		if (chunkedName && event.request.method === 'GET') {
+			event.respondWith((async () => {
+				const cache = await caches.open(CACHE_NAME);
+				const cached = await cache.match(chunkedName);
+				if (cached) return ensureCrossOriginIsolationHeaders(cached);
+				const response = await reassemble(cache, chunkedName);
+				cache.put(chunkedName, response.clone());
+				return response;
+			})());
+			return;
+		}
 		if (isNavigate || isCacheable) {
 			event.respondWith((async () => {
 				// Try to use cache first
