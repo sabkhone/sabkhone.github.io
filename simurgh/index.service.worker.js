@@ -17,7 +17,7 @@ const ENSURE_CROSSORIGIN_ISOLATION_HEADERS = true;
 const CACHED_FILES = ["index.html", "index.js", "index.offline.html", "icon.svg", "index.audio.worklet.js", "index.audio.position.worklet.js"];
 // Files that we might not want the user to preload, and will only be cached on first load.
 /** @type {string[]} */
-const CACHEABLE_FILES = ["index.wasm.0.b64.txt", "index.wasm.1.b64.txt", "index.wasm.2.b64.txt", "index.wasm.3.b64.txt", "index.wasm.4.b64.txt", "index.wasm.5.b64.txt", "index.pck.0.b64.txt", "index.pck.1.b64.txt", "index.pck.2.b64.txt", "index.pck.3.b64.txt"];
+const CACHEABLE_FILES = ["index.wasm.0.b64.txt", "index.wasm.1.b64.txt", "index.wasm.2.b64.txt", "index.wasm.3.b64.txt", "index.wasm.4.b64.txt", "index.wasm.5.b64.txt", "index.wasm.6.b64.txt", "index.wasm.7.b64.txt", "index.wasm.8.b64.txt", "index.wasm.9.b64.txt", "index.wasm.10.b64.txt", "index.wasm.11.b64.txt", "index.wasm.12.b64.txt", "index.pck.0.b64.txt", "index.pck.1.b64.txt", "index.pck.2.b64.txt", "index.pck.3.b64.txt", "index.pck.4.b64.txt", "index.pck.5.b64.txt", "index.pck.6.b64.txt", "index.pck.7.b64.txt", "index.pck.8.b64.txt"];
 const FULL_CACHE = CACHED_FILES.concat(CACHEABLE_FILES);
 
 self.addEventListener('install', (event) => {
